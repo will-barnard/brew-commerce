@@ -1,0 +1,18 @@
+{
+  "name": "brew-commerce-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "brew-commerce API — ESM so brew-bucket's drop-in client works unmodified",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "stripe": "^22.6.2"
+  }
+}

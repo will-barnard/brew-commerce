@@ -1,0 +1,83 @@
+# brew-commerce on Beachhead (beachhead.brew.rip).
+# Every store domain is an Additional Endpoint on `frontend`; the backend
+# picks the store from the Host header. See README.md.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: store
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: store
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      ADMIN_HOST: ${ADMIN_HOST:-store.brew.rip}
+      MEDIA_DIR: /media
+      TZ: America/Chicago
+      # Secrets and integration config. Listed here so they work as GLOBAL
+      # dashboard vars (Beachhead writes those to .env, which only reaches a
+      # container through substitution like this). Setting any of them as a
+      # targeted var on `backend` also works and wins, because Beachhead's
+      # override is merged after this file. The `:-` defaults keep compose
+      # quiet about ones you haven't set yet.
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
+      BREW_BUCKET_URL: ${BREW_BUCKET_URL:-}
+      BREW_BUCKET_KEY: ${BREW_BUCKET_KEY:-}
+      BREW_BUCKET_MEDIA_BUCKET: ${BREW_BUCKET_MEDIA_BUCKET:-commerce-media}
+      BREW_BUCKET_BACKUP_BUCKET: ${BREW_BUCKET_BACKUP_BUCKET:-backups}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes:
+      - media:/media
+    expose:
+      - "3001"
+    networks: [internal]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks: [internal]
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+    name: store-postgres
+  media:
+    name: store-media
+
+networks:
+  internal:
