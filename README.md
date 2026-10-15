@@ -33,7 +33,7 @@ frontend/                 one Vue 3 build; boots as admin or storefront from GET
    |---|---|
    | `DB_PASSWORD` | strong password (global — required) |
    | `ADMIN_HOST` | `store.brew.rip` (global; optional, that's the default) |
-   | `SECRETS_KEY` | 32 bytes base64, `openssl rand -base64 32` — see below |
+   | `SECRETS_KEY` | 32 bytes — `openssl rand -base64 32`, or 64 hex chars from `openssl rand -hex 32`. See below |
    | `STRIPE_SECRET_KEY` / `STRIPE_PUBLISHABLE_KEY` | test keys through Phase 3 |
    | `STRIPE_WEBHOOK_SECRET` | `whsec_…` from the endpoint in step 7 |
    | `STRIPE_AUTOMATIC_TAX` | `false` until the Illinois registration is in Stripe Tax |
@@ -42,7 +42,7 @@ frontend/                 one Vue 3 build; boots as admin or storefront from GET
    Optional, with defaults: `BREW_BUCKET_MEDIA_BUCKET`, `BREW_BUCKET_BACKUP_BUCKET`, `BACKUP_HOUR`. `PORT`, `DB_*`, `MEDIA_DIR` and `TZ` are set in docker-compose.yml — don't add them in the dashboard.
 4. Set `always_on_services: [backend]`, or keep the app out of auto-pause. The expiry sweep, reconciliation and backups run in-process.
 5. Deploy. Open `https://store.brew.rip`: the first account you create becomes the owner. Registration is invite-only after that (Users page).
-6. **SECRETS_KEY:** the System page shows a generated key while it's unset. Save it in your password manager **first**, then set it on `backend` and redeploy. Without it, every stored store key (Resend) is unreadable.
+6. **SECRETS_KEY:** 32 bytes, as base64 or as 64 hex characters; the System page shows a generated one while it's unset. Save it in your password manager **first**, then set it on `backend` and redeploy. Without it, every stored store key (Resend) is unreadable.
 7. In Stripe → Developers → Webhooks, point an endpoint at `https://store.brew.rip/api/webhooks/stripe` with: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`, `charge.dispute.created`.
 8. In Stripe → Settings → Emails, turn **off** successful-payment receipts. Order emails come from each store through Resend instead.
 9. In brew-bucket, create a `commerce-media` bucket (kept forever) and mint a key scoped to `commerce-media` (read/write/delete) and `backups` (write).

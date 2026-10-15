@@ -28,7 +28,14 @@ const job = (name) => s.value?.jobs.find((j) => j.name === name);
       <h3>Secrets key</h3>
       <p v-if="s.secretsKey.configured" class="ok">SECRETS_KEY is set. Store API keys can be saved.</p>
       <template v-else>
-        <p class="notice">SECRETS_KEY isn't set, so store keys (Resend) can't be saved yet.</p>
+        <p class="notice">{{ s.secretsKey.status.reason }} Store keys (Resend) can't be saved until it's fixed.</p>
+        <p v-if="s.secretsKey.status.set" class="small">
+          The container did receive a value, so this is the value itself, not the plumbing — no redeploy needed beyond correcting it.
+        </p>
+        <p v-else class="small">
+          If you already added it in Beachhead: env vars are written at deploy time, so it only reaches the app on the
+          <strong>next deploy</strong>. Redeploy, then reload this page.
+        </p>
         <ol class="small">
           <li>Save this generated key in your password manager <strong>first</strong> — without it every stored key is unreadable.</li>
           <li>Add it in Beachhead as a targeted env var <code>SECRETS_KEY</code> on <code>backend</code>, then redeploy.</li>
