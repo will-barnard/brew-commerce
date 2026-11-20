@@ -7,12 +7,22 @@ import { misconfigured, badRequest } from '../lib/errors.js';
 
 export const KINDS = ['resend_api_key'];
 
+// SECRETS_KEY is 32 bytes, given either as 64 hex chars (openssl rand -hex 32)
+// or as base64 (openssl rand -base64 32). Quotes or whitespace picked up on the
+// way into the env var are ignored. A 32-byte base64 key is 44 chars, so it can
+// never be mistaken for hex.
+function decodeKey(raw) {
+  const v = String(raw || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+  if (/^[0-9a-f]{64}$/i.test(v)) return Buffer.from(v, 'hex');
+  return Buffer.from(v, 'base64');
+}
+
 function key() {
   if (!config.secretsKey) {
     throw misconfigured('SECRETS_KEY is not set. Generate one on the admin System page, save it in your password manager, set it as a targeted env var on backend, and redeploy.');
   }
-  const k = Buffer.from(config.secretsKey, 'base64');
-  if (k.length !== 32) throw misconfigured('SECRETS_KEY must be 32 bytes, base64-encoded');
+  const k = decodeKey(config.secretsKey);
+  if (k.length !== 32) throw misconfigured('SECRETS_KEY must be 32 bytes: 64 hex chars or base64');
   return k;
 }
 
@@ -20,20 +30,21 @@ export const secretsConfigured = () => {
   try { key(); return true; } catch { return false; }
 };
 
+// Suggested on the System page while SECRETS_KEY is unset or wrong.
+export const generateKey = () => crypto.randomBytes(32).toString('base64');
+
 // Tells apart "never set" from "set but wrong", so the System page can say
 // which. A var that arrived quoted or truncated decodes to the wrong length.
 export function secretsKeyStatus() {
   const raw = config.secretsKey;
   if (!raw) return { set: false, ok: false, reason: 'SECRETS_KEY is not set on the backend container.' };
-  // base64 decoding ignores quotes and whitespace, so those don't break it.
-  // A hex key does: 64 hex chars decode to 48 bytes, not 32.
-  const bytes = Buffer.from(raw.trim(), 'base64').length;
+  const bytes = decodeKey(raw).length;
   if (bytes === 32) return { set: true, ok: true, bytes };
   return {
     set: true,
     ok: false,
     bytes,
-    reason: `SECRETS_KEY is set but decodes to ${bytes} bytes, not 32 (a hex key gives 48). Generate one with: openssl rand -base64 32`,
+    reason: `SECRETS_KEY is set but decodes to ${bytes} bytes, not 32. Generate one with: openssl rand -base64 32 (or openssl rand -hex 32)`,
   };
 }
 
