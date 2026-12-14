@@ -4,6 +4,7 @@ import * as stores from '../../services/stores.js';
 import * as secrets from '../../services/secrets.js';
 import * as shipping from '../../services/shipping.js';
 import * as catalog from '../../services/catalog.js';
+import * as sections from '../../services/sections.js';
 import { sendTest } from '../../services/email.js';
 import { taxSummary } from '../../services/orders.js';
 
@@ -57,6 +58,20 @@ r.post('/:storeId/products/apply-profile', json, ah(async (req, res) => {
   const ids = (req.body.productIds || []).map((x) => int(x, 'product id'));
   res.json(await catalog.applyProfile(sid(req), ids, req.body.profileId ? int(req.body.profileId, 'profile id') : null));
 }));
+
+r.post('/:storeId/products/apply-section', json, ah(async (req, res) => {
+  const ids = (req.body.productIds || []).map((x) => int(x, 'product id'));
+  res.json(await catalog.applySection(sid(req), ids, req.body.sectionId ? int(req.body.sectionId, 'section id') : null));
+}));
+
+// Storefront sections (heading + intro per product group on the home page).
+const secId = (req) => int(req.params.sectionId, 'section id', { min: 1 });
+r.get('/:storeId/sections', ah(async (req, res) => res.json(await sections.listSections(sid(req)))));
+r.post('/:storeId/sections', json, ah(async (req, res) => res.status(201).json(await sections.createSection(sid(req), req.body))));
+r.put('/:storeId/sections/order', json, ah(async (req, res) =>
+  res.json(await sections.reorderSections(sid(req), (req.body.ids || []).map((x) => int(x, 'section id'))))));
+r.patch('/:storeId/sections/:sectionId', json, ah(async (req, res) => res.json(await sections.updateSection(sid(req), secId(req), req.body))));
+r.delete('/:storeId/sections/:sectionId', ah(async (req, res) => { await sections.deleteSection(sid(req), secId(req)); res.json({ ok: true }); }));
 
 r.get('/:storeId/tax-summary', ah(async (req, res) => {
   const from = String(req.query.from || ''); const to = String(req.query.to || '');

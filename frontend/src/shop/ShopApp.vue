@@ -27,7 +27,14 @@ cart.init(ctx.store.slug);
 .shop-header { display: flex; justify-content: space-between; align-items: center; max-width: 1040px; margin: 0 auto; padding: 1.2rem 1.25rem; }
 .shop-name { font-size: 1.35rem; font-weight: 800; color: var(--text); text-decoration: none; letter-spacing: -0.01em; }
 .cart-link { color: var(--text); text-decoration: none; font-weight: 600; }
-main { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem 3rem; min-height: 60vh; }
+main { max-width: 1040px; margin: 0 auto; padding: 1rem 1.25rem 3rem; min-height: 60vh; }
 .shop-footer { border-top: 1px solid var(--border); padding: 1.5rem 1.25rem; display: flex; gap: 1.5rem; justify-content: center; font-size: 0.9rem; flex-wrap: wrap; }
 .shop-footer a { color: var(--muted); }
+
+/* Desktop: give the top bar room to breathe before the first section. */
+@media (min-width: 768px) {
+  .shop-header { padding: 2rem 1.25rem; }
+  .shop-name { font-size: 1.6rem; }
+  main { padding-top: 2.5rem; padding-bottom: 5rem; }
+}
 </style>

@@ -9,6 +9,7 @@ import { hostOf } from '../middleware/hosts.js';
 const r = Router();
 r.use(storeFromHost);
 
+r.get('/home', ah(async (req, res) => res.json(await catalog.publicHome(req.store.id))));
 r.get('/products', ah(async (req, res) => res.json(await catalog.publicProducts(req.store.id))));
 r.get('/products/:slug', ah(async (req, res) => res.json(await catalog.publicProductBySlug(req.store.id, req.params.slug))));
 

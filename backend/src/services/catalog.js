@@ -1,6 +1,7 @@
 import { query, tx } from '../db/pool.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { slugify } from '../lib/http.js';
+import { assertSectionInStore, publicSections } from './sections.js';
 
 export const variantTitle = (v) => Object.values(v.options || {}).filter(Boolean).join(' / ') || 'Default';
 
@@ -25,12 +26,13 @@ async function variantsFor(productIds, { includeArchived = false } = {}) {
 // ── Admin ────────────────────────────────────────────────────────────────
 export async function listProducts(storeId) {
   const { rows } = await query(
-    `SELECT p.*, sp.name AS shipping_profile_name,
+    `SELECT p.*, sp.name AS shipping_profile_name, ss.title AS section_title,
        (SELECT COALESCE(sum(stock_on_hand), 0)::int FROM variants v WHERE v.product_id = p.id AND NOT v.archived) AS stock,
        (SELECT count(*)::int FROM variants v WHERE v.product_id = p.id AND NOT v.archived) AS variant_count,
        (SELECT cached_path FROM product_images i WHERE i.product_id = p.id ORDER BY sort, id LIMIT 1) AS thumb
      FROM products p LEFT JOIN shipping_profiles sp ON sp.id = p.shipping_profile_id
-     WHERE p.store_id = $1 ORDER BY p.sort, p.id`, [storeId]);
+       LEFT JOIN store_sections ss ON ss.id = p.section_id
+     WHERE p.store_id = $1 ORDER BY ss.sort NULLS LAST, ss.id, p.sort, p.id`, [storeId]);
   return rows.map((r) => ({ ...r, thumb: r.thumb ? `/media/${r.thumb}` : null }));
 }
 
@@ -41,7 +43,7 @@ export async function getProduct(id) {
   return { ...rows[0], variants, images };
 }
 
-const PRODUCT_FIELDS = ['title', 'slug', 'description', 'status', 'option_names', 'shipping_profile_id', 'tax_code', 'sort'];
+const PRODUCT_FIELDS = ['title', 'slug', 'description', 'status', 'option_names', 'shipping_profile_id', 'section_id', 'tax_code', 'sort'];
 
 async function assertProfileInStore(profileId, storeId) {
   if (!profileId) return;
@@ -54,11 +56,12 @@ export async function createProduct(storeId, body) {
   if (!title) throw badRequest('Title is required');
   const slug = body.slug ? slugify(body.slug) : slugify(title);
   await assertProfileInStore(body.shipping_profile_id, storeId);
+  await assertSectionInStore(body.section_id, storeId);
   try {
     const { rows } = await query(
-      `INSERT INTO products (store_id, title, slug, description, option_names, shipping_profile_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [storeId, title, slug, body.description || '', body.option_names || ['Size'], body.shipping_profile_id || null],
+      `INSERT INTO products (store_id, title, slug, description, option_names, shipping_profile_id, section_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [storeId, title, slug, body.description || '', body.option_names || ['Size'], body.shipping_profile_id || null, body.section_id || null],
     );
     return getProduct(rows[0].id);
   } catch (err) {
@@ -73,6 +76,7 @@ export async function updateProduct(id, body) {
   if ('slug' in f) f.slug = slugify(f.slug);
   if ('status' in f && !['draft', 'active', 'archived'].includes(f.status)) throw badRequest('Unknown status');
   if ('shipping_profile_id' in f) await assertProfileInStore(f.shipping_profile_id, current.store_id);
+  if ('section_id' in f) await assertSectionInStore(f.section_id, current.store_id);
   if (f.status === 'active' && !current.variants.length) throw badRequest('Add at least one variant before activating');
   const keys = Object.keys(f);
   if (!keys.length) return current;
@@ -91,6 +95,15 @@ export async function applyProfile(storeId, productIds, profileId) {
   const { rowCount } = await query(
     'UPDATE products SET shipping_profile_id = $3, updated_at = now() WHERE store_id = $1 AND id = ANY($2::bigint[])',
     [storeId, productIds, profileId || null],
+  );
+  return { updated: rowCount };
+}
+
+export async function applySection(storeId, productIds, sectionId) {
+  await assertSectionInStore(sectionId, storeId);
+  const { rowCount } = await query(
+    'UPDATE products SET section_id = $3, updated_at = now() WHERE store_id = $1 AND id = ANY($2::bigint[])',
+    [storeId, productIds, sectionId || null],
   );
   return { updated: rowCount };
 }
@@ -185,4 +198,23 @@ export async function publicProductBySlug(storeId, slug) {
   if (!rows[0]) throw notFound('Product not found');
   const [variants, images] = await Promise.all([variantsFor([rows[0].id]), imagesFor([rows[0].id])]);
   return publicProduct(rows[0], variants, images);
+}
+
+// Home page: the store's sections in order, each with its active products.
+// Sections with nothing active are left out so an empty heading never shows.
+// Unsectioned products come last as a group with no heading (title: null).
+export async function publicHome(storeId) {
+  const [sections, products] = await Promise.all([publicSections(storeId), (async () => {
+    const { rows } = await query(`SELECT * FROM products WHERE store_id = $1 AND status = 'active' ORDER BY sort, id`, [storeId]);
+    const ids = rows.map((r) => r.id);
+    const [variants, images] = await Promise.all([variantsFor(ids), imagesFor(ids)]);
+    return rows.map((p) => ({ sectionId: p.section_id, product: publicProduct(p, variants, images) }));
+  })()]);
+  const inSection = (id) => products.filter((x) => String(x.sectionId) === String(id)).map((x) => x.product);
+  const groups = sections
+    .map((s) => ({ id: s.id, title: s.title, intro: s.intro, products: inSection(s.id) }))
+    .filter((g) => g.products.length);
+  const loose = products.filter((x) => x.sectionId == null).map((x) => x.product);
+  if (loose.length) groups.push({ id: null, title: null, intro: null, products: loose });
+  return { sections: groups };
 }

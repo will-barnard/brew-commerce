@@ -5,6 +5,7 @@ import { api, toCents, toDollars, fmtDate } from '../../api.js';
 const props = defineProps({ id: String });
 const p = ref(null);
 const profiles = ref([]);
+const sections = ref([]);
 const form = reactive({});
 const newVariant = reactive({ options: {}, price: '', sku: '', weight_oz: '', stock_on_hand: 0 });
 const variantEdits = ref({});
@@ -17,10 +18,13 @@ async function load() {
   p.value = await api(`/admin/products/${props.id}`);
   Object.assign(form, {
     title: p.value.title, slug: p.value.slug, description: p.value.description, status: p.value.status,
-    option_names: p.value.option_names.join(', '), shipping_profile_id: p.value.shipping_profile_id || '', tax_code: p.value.tax_code,
+    option_names: p.value.option_names.join(', '), shipping_profile_id: p.value.shipping_profile_id || '', section_id: p.value.section_id || '', tax_code: p.value.tax_code,
   });
   variantEdits.value = Object.fromEntries(p.value.variants.map((v) => [v.id, { ...v, price: toDollars(v.price_cents), options: { ...v.options } }]));
-  profiles.value = (await api(`/admin/stores/${p.value.store_id}/shipping`)).profiles;
+  [profiles.value, sections.value] = await Promise.all([
+    api(`/admin/stores/${p.value.store_id}/shipping`).then((s) => s.profiles),
+    api(`/admin/stores/${p.value.store_id}/sections`),
+  ]);
 }
 onMounted(load);
 
@@ -32,7 +36,7 @@ const optionNames = () => form.option_names.split(',').map((s) => s.trim()).filt
 
 const save = () => run(() => api(`/admin/products/${props.id}`, { method: 'PATCH', body: {
   title: form.title, slug: form.slug, description: form.description, status: form.status,
-  option_names: optionNames(), shipping_profile_id: form.shipping_profile_id || null, tax_code: form.tax_code,
+  option_names: optionNames(), shipping_profile_id: form.shipping_profile_id || null, section_id: form.section_id || null, tax_code: form.tax_code,
 } }));
 
 function addVariant() {
@@ -96,6 +100,8 @@ function moveImage(i, dir) {
         <div class="field"><label>Title</label><input v-model="form.title" /></div>
         <div class="field"><label>URL slug</label><input v-model="form.slug" /></div>
         <div class="field"><label>Status</label><select v-model="form.status"><option>draft</option><option>active</option><option>archived</option></select></div>
+        <div class="field"><label>Storefront section</label>
+          <select v-model="form.section_id"><option value="">No section</option><option v-for="sec in sections" :key="sec.id" :value="sec.id">{{ sec.title }}</option></select></div>
       </div>
       <div class="field"><label>Description</label><textarea v-model="form.description" /></div>
       <div class="row">
